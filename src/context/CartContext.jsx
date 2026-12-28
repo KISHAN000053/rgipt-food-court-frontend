@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect } from 'react'
+import { readSavedCart, writeSavedCart } from '../utils/cartStorage.js'
 
 export const CartContext = createContext()
 
@@ -9,14 +10,14 @@ export const CartContext = createContext()
 const lineKey = (menuItemId, variantId, forProductName) => `${menuItemId}::${variantId || ''}::${forProductName || ''}`
 
 export const CartProvider = ({ children }) => {
-  const [items, setItems] = useState(() => {
-    const saved = localStorage.getItem('rgipt-cart')
-    return saved ? JSON.parse(saved) : []
-  })
+  const [restored] = useState(() => readSavedCart())
+  const [items, setItems] = useState(restored.items)
+  const [persistenceWarning, setPersistenceWarning] = useState(!restored.storageAvailable)
 
   useEffect(() => {
-    localStorage.setItem('rgipt-cart', JSON.stringify(items))
-  }, [items])
+    if (!restored.storageAvailable) return
+    setPersistenceWarning(!writeSavedCart(items))
+  }, [items, restored.storageAvailable])
 
   // item: { _id, shopId, shopName, name, price, variantId?, variantName?, isAddon?, forProductName? }
   // qty: how many to add in this call (default 1, used by the add-ons picker to add several at once)
@@ -63,6 +64,12 @@ export const CartProvider = ({ children }) => {
 
   return (
     <CartContext.Provider value={{ items, addItem, removeItem, updateQty, clearCart, itemCount, total }}>
+      {(restored.recovered || persistenceWarning) && (
+        <div role="status" className="bg-amber-100 text-amber-950 px-4 py-2 text-sm text-center">
+          {restored.recovered && <div>Some saved cart data was invalid and could not be restored. Valid items were kept; please review your cart.</div>}
+          {persistenceWarning && <div>Cart storage is unavailable. Changes may not be saved when you leave this page.</div>}
+        </div>
+      )}
       {children}
     </CartContext.Provider>
   )
